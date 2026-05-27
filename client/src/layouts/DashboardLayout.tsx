@@ -1,0 +1,10 @@
+import React from "react";
+import { AppLayout } from "@/components/layout/AppLayout";
+
+interface DashboardLayoutProps {
+  children: React.ReactNode;
+}
+
+export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
+  return <AppLayout>{children}</AppLayout>;
+};
