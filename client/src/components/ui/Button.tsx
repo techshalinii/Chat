@@ -1,45 +1,123 @@
 import React from "react";
+import { Loader2 } from "lucide-react";
+
 import { cn } from "@/utils/cn";
 
-interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: "primary" | "secondary" | "danger" | "outline";
+interface ButtonProps
+  extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?:
+    | "primary"
+    | "secondary"
+    | "danger"
+    | "outline"
+    | "ghost";
+
   size?: "sm" | "md" | "lg";
+
   isLoading?: boolean;
+
   fullWidth?: boolean;
+
+  leftIcon?: React.ReactNode;
+
+  rightIcon?: React.ReactNode;
 }
 
-export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ variant = "primary", size = "md", isLoading = false, fullWidth = false, className, children, ...props }, ref) => {
+export const Button = React.forwardRef<
+  HTMLButtonElement,
+  ButtonProps
+>(
+  (
+    {
+      variant = "primary",
+      size = "md",
+      isLoading = false,
+      fullWidth = false,
+      className,
+      children,
+      disabled,
+      leftIcon,
+      rightIcon,
+      ...props
+    },
+    ref
+  ) => {
+    const baseStyles =
+      "relative inline-flex items-center justify-center overflow-hidden rounded-2xl font-semibold transition-all duration-200 active:scale-[0.98] focus:outline-none focus:ring-4 disabled:pointer-events-none disabled:opacity-50";
+
+    const variants = {
+      primary:
+        "bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow-lg shadow-violet-500/20 hover:scale-[1.02] hover:shadow-violet-500/30 focus:ring-violet-500/20",
+
+      secondary:
+        "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-white/[0.05] dark:text-slate-200 dark:hover:bg-white/[0.08] focus:ring-slate-300/30",
+
+      danger:
+        "bg-gradient-to-r from-rose-500 to-red-600 text-white shadow-lg shadow-rose-500/20 hover:scale-[1.02] hover:shadow-rose-500/30 focus:ring-rose-500/20",
+
+      outline:
+        "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-200 dark:hover:bg-white/[0.05] dark:hover:border-white/20 focus:ring-slate-300/20",
+
+      ghost:
+        "bg-transparent text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/[0.05] focus:ring-slate-300/20",
+    };
+
+    const sizes = {
+      sm: "h-9 px-4 text-sm gap-2",
+
+      md: "h-11 px-5 text-sm gap-2.5",
+
+      lg: "h-13 px-7 text-base gap-3",
+    };
+
     return (
       <button
         ref={ref}
+        disabled={isLoading || disabled}
         className={cn(
-          "inline-flex items-center justify-center font-semibold rounded-xl transition-all duration-200 active:scale-[0.98] cursor-pointer",
-          variant === "primary" && "bg-gradient-to-r from-blue-600 to-indigo-600 text-white hover:from-blue-700 hover:to-indigo-700 hover:shadow-lg hover:shadow-blue-600/15",
-          variant === "secondary" && "bg-slate-100 text-slate-700 hover:bg-slate-200",
-          variant === "danger" && "bg-rose-600 text-white hover:bg-rose-700 hover:shadow-lg hover:shadow-rose-600/15",
-          variant === "outline" && "border border-slate-200 text-slate-700 hover:bg-slate-50 hover:border-slate-300",
-          size === "sm" && "px-3.5 py-1.5 text-sm",
-          size === "md" && "px-5 py-2.5 text-base",
-          size === "lg" && "px-7 py-3 text-lg",
+          baseStyles,
+          variants[variant],
+          sizes[size],
           fullWidth && "w-full",
-          "disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100",
           className
         )}
-        disabled={isLoading || props.disabled}
         {...props}
       >
-        {isLoading ? (
-          <div className="flex items-center space-x-2">
-            <svg className="animate-spin h-5 w-5 text-current" fill="none" viewBox="0 0 24 24">
-              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-            </svg>
-            <span>Loading...</span>
-          </div>
-        ) : (
-          children
+        {/* Glow */}
+        {variant === "primary" && (
+          <div className="absolute inset-0 bg-gradient-to-r from-white/10 to-transparent opacity-0 transition-opacity duration-300 hover:opacity-100" />
         )}
+
+        {/* Content */}
+        <span className="relative z-10 flex items-center justify-center gap-2">
+          
+          {/* Loading */}
+          {isLoading ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" />
+
+              <span>Loading...</span>
+            </>
+          ) : (
+            <>
+              {leftIcon && (
+                <span className="flex items-center">
+                  {leftIcon}
+                </span>
+              )}
+
+              {children && (
+                <span>{children}</span>
+              )}
+
+              {rightIcon && (
+                <span className="flex items-center">
+                  {rightIcon}
+                </span>
+              )}
+            </>
+          )}
+        </span>
       </button>
     );
   }

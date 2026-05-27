@@ -1,7 +1,15 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect } from "react";
+import {
+  Search,
+  Plus,
+  MessageCircle,
+  X,
+} from "lucide-react";
+
 import { chatApi } from "@/api/chatApi";
 import { userApi } from "@/api/userApi";
 import { useAuth } from "@/hooks/useAuth";
+
 import type { IChatResponse } from "@/types/chat.types";
 import type { IUserResponse } from "@/types/user.types";
 
@@ -13,11 +21,20 @@ interface ChatSidebarProps {
 function formatTime(date: Date | string): string {
   const d = new Date(date);
   const now = new Date();
+
   const diff = now.getTime() - d.getTime();
+
   if (diff < 86400000) {
-    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    return d.toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
   }
-  return d.toLocaleDateString([], { month: "short", day: "numeric" });
+
+  return d.toLocaleDateString([], {
+    month: "short",
+    day: "numeric",
+  });
 }
 
 function getInitials(name: string): string {
@@ -29,81 +46,159 @@ function getInitials(name: string): string {
     .slice(0, 2);
 }
 
-const Avatar: React.FC<{ name: string; avatar?: string; online?: boolean; size?: "sm" | "md" }> = ({
-  name, avatar, online, size = "md",
-}) => {
-  const sz = size === "sm" ? "w-9 h-9 text-xs" : "w-11 h-11 text-sm";
+const Avatar: React.FC<{
+  name: string;
+  avatar?: string;
+  online?: boolean;
+}> = ({ name, avatar, online }) => {
   return (
-    <div className="relative flex-shrink-0">
+    <div className="relative shrink-0">
       {avatar ? (
-        <img src={avatar} alt={name} className={`${sz} rounded-full object-cover`} />
+        <img
+          src={avatar}
+          alt={name}
+          className="h-12 w-12 rounded-2xl object-cover"
+        />
       ) : (
-        <div className={`${sz} rounded-full bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center font-bold text-white`}>
+        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-500 to-indigo-600 text-sm font-bold text-white shadow-lg shadow-violet-500/20">
           {getInitials(name)}
         </div>
       )}
+
       {online !== undefined && (
-        <span className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-slate-900 ${online ? "bg-emerald-400" : "bg-slate-500"}`} />
+        <span
+          className={`absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-2 border-white dark:border-slate-950 ${
+            online ? "bg-emerald-500" : "bg-slate-400"
+          }`}
+        />
       )}
     </div>
   );
 };
 
-export const ChatSidebar: React.FC<ChatSidebarProps> = ({ selectedChatId, onSelectChat }) => {
+export const ChatSidebar: React.FC<ChatSidebarProps> = ({
+  selectedChatId,
+  onSelectChat,
+}) => {
   const { user } = useAuth();
+
   const [chats, setChats] = useState<IChatResponse[]>([]);
   const [loading, setLoading] = useState(true);
+
   const [searchQuery, setSearchQuery] = useState("");
+
   const [showNewChat, setShowNewChat] = useState(false);
+
   const [userSearch, setUserSearch] = useState("");
   const [searchResults, setSearchResults] = useState<IUserResponse[]>([]);
+
   const [searching, setSearching] = useState(false);
   const [starting, setStarting] = useState<string | null>(null);
 
-  // Load user's chats
-  const loadChats = useCallback(async () => {
+  // Load Chats
+  useEffect(() => {
     if (!user?.id) return;
-    try {
-      const res = await chatApi.getUserChats(user.id);
-      setChats(res.chats || []);
-    } catch (err) {
-      console.error("Failed to load chats", err);
-    } finally {
-      setLoading(false);
-    }
+
+    let mounted = true;
+
+    const loadChats = async () => {
+      try {
+        setLoading(true);
+
+        const res = await chatApi.getUserChats(user.id);
+
+        if (!mounted) return;
+
+        setChats(res.chats || []);
+      } catch (err) {
+        console.error("Failed to load chats", err);
+      } finally {
+        if (mounted) {
+          setLoading(false);
+        }
+      }
+    };
+
+    loadChats();
+
+    return () => {
+      mounted = false;
+    };
   }, [user?.id]);
 
-  useEffect(() => { loadChats(); }, [loadChats]);
-
-  // Search users for new conversation
+  // Search Users
   useEffect(() => {
-    if (!userSearch.trim()) { setSearchResults([]); return; }
-    const timer = setTimeout(async () => {
-      setSearching(true);
+    const trimmed = userSearch.trim();
+
+    let mounted = true;
+
+    const searchUsers = async () => {
       try {
-        const res = await userApi.searchUsers(userSearch);
-        // Exclude self
-        setSearchResults((res.users || []).filter((u) => u._id !== user?.id));
-      } catch {
-        setSearchResults([]);
+        setSearching(true);
+
+        const res = await userApi.searchUsers(trimmed);
+
+        if (!mounted) return;
+
+        setSearchResults(
+          (res.users || []).filter(
+            (u) => u._id !== user?.id
+          )
+        );
+      } catch (err) {
+        console.error(err);
+
+        if (mounted) {
+          setSearchResults([]);
+        }
       } finally {
-        setSearching(false);
+        if (mounted) {
+          setSearching(false);
+        }
       }
-    }, 350);
-    return () => clearTimeout(timer);
+    };
+
+    const timer = setTimeout(() => {
+      if (!mounted) return;
+
+      if (!trimmed) {
+        setSearchResults([]);
+        return;
+      }
+
+      searchUsers();
+    }, 300);
+
+    return () => {
+      mounted = false;
+      clearTimeout(timer);
+    };
   }, [userSearch, user?.id]);
 
-  const handleStartChat = async (targetUser: IUserResponse) => {
-    setStarting(targetUser._id);
+  const handleStartChat = async (
+    targetUser: IUserResponse
+  ) => {
     try {
-      const res = await chatApi.createChat({ receiverId: targetUser._id });
+      setStarting(targetUser._id);
+
+      const res = await chatApi.createChat({
+        receiverId: targetUser._id,
+      });
+
       const newChat = res.chat;
+
       setChats((prev) => {
-        const exists = prev.find((c) => c._id === newChat._id);
+        const exists = prev.find(
+          (c) => c._id === newChat._id
+        );
+
         if (exists) return prev;
+
         return [newChat, ...prev];
       });
+
       onSelectChat(newChat);
+
       setShowNewChat(false);
       setUserSearch("");
       setSearchResults([]);
@@ -114,203 +209,279 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({ selectedChatId, onSele
     }
   };
 
-  // Get the other user in a 1:1 chat
-  const getOtherUser = (chat: IChatResponse): IUserResponse | undefined =>
+  const getOtherUser = (
+    chat: IChatResponse
+  ): IUserResponse | undefined =>
     chat.members.find((m) => m._id !== user?.id);
 
-  // Filter displayed chats by sidebar search
   const filteredChats = chats.filter((chat) => {
     if (!searchQuery.trim()) return true;
+
     const other = getOtherUser(chat);
-    const name = chat.isGroupChat ? chat.groupName : other?.username;
-    return name?.toLowerCase().includes(searchQuery.toLowerCase());
+
+    const name = chat.isGroupChat
+      ? chat.groupName
+      : other?.username;
+
+    return name
+      ?.toLowerCase()
+      .includes(searchQuery.toLowerCase());
   });
 
   return (
-    <div className="w-80 flex-shrink-0 flex flex-col border-r border-slate-800 bg-slate-900 h-screen">
-      {/* Header */}
-      <div className="px-4 pt-5 pb-3 flex items-center justify-between">
-        <h2 className="text-xl font-bold text-white tracking-tight">Messages</h2>
-        <button
-          id="new-chat-btn"
-          onClick={() => setShowNewChat(true)}
-          className="w-9 h-9 rounded-full bg-violet-600 hover:bg-violet-500 transition-colors flex items-center justify-center text-white shadow-lg shadow-violet-500/20"
-          title="New Conversation"
-        >
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-          </svg>
-        </button>
-      </div>
+    <>
+      <aside className="flex h-screen w-full max-w-[380px] flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950">
+        
+        {/* Header */}
+        <div className="border-b border-slate-200 px-4 py-5 dark:border-slate-800 sm:px-6">
+          
+          <div className="flex items-center justify-between gap-3 mb-5">
+            <div className="min-w-0">
+              <h2 className="text-2xl font-bold text-slate-900 dark:text-white">
+                Messages
+              </h2>
 
-      {/* Sidebar Search */}
-      <div className="px-4 pb-3">
-        <div className="relative">
-          <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
-          </svg>
-          <input
-            type="text"
-            placeholder="Search conversations..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 placeholder-slate-500 text-sm focus:outline-none focus:border-violet-500 focus:ring-1 focus:ring-violet-500/50 transition"
-          />
-        </div>
-      </div>
-
-      {/* Chat List */}
-      <div className="flex-1 overflow-y-auto">
-        {loading ? (
-          <div className="space-y-1 px-2">
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="flex items-center gap-3 p-3 rounded-xl animate-pulse">
-                <div className="w-11 h-11 rounded-full bg-slate-800" />
-                <div className="flex-1 space-y-2">
-                  <div className="h-3 bg-slate-800 rounded w-28" />
-                  <div className="h-2.5 bg-slate-800 rounded w-40" />
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : filteredChats.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 text-center px-6">
-            <div className="w-16 h-16 rounded-full bg-slate-800 flex items-center justify-center mb-4">
-              <svg className="w-7 h-7 text-slate-500" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M8.625 9.75a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H8.25m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H12m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0h-.375m-13.5 3.01c0 1.6 1.123 2.994 2.707 3.227 1.087.16 2.185.283 3.293.369V21l4.184-4.183a1.14 1.14 0 0 1 .778-.332 48.294 48.294 0 0 0 5.83-.498c1.585-.233 2.708-1.626 2.708-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0 0 12 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018Z" />
-              </svg>
+              <p className="mt-1.5 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wide">
+                {filteredChats.length} conversation{filteredChats.length !== 1 ? "s" : ""}
+              </p>
             </div>
-            <p className="text-slate-400 text-sm font-medium">No conversations yet</p>
-            <p className="text-slate-500 text-xs mt-1">Click <strong className="text-violet-400">+</strong> to start a new one</p>
-          </div>
-        ) : (
-          <ul className="px-2 space-y-0.5">
-            {filteredChats.map((chat) => {
-              const other = getOtherUser(chat);
-              const name = chat.isGroupChat ? (chat.groupName ?? "Group") : (other?.username ?? "Unknown");
-              const avatar = chat.isGroupChat ? chat.groupAvatar : other?.avatar;
-              const online = !chat.isGroupChat && other?.isOnline;
-              const lastMsg = chat.latestMessage?.text;
-              const lastTime = chat.latestMessage?.createdAt;
-              const isSelected = chat._id === selectedChatId;
 
-              return (
-                <li key={chat._id}>
+            <button
+              onClick={() => setShowNewChat(true)}
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-600 to-indigo-600 text-white shadow-lg shadow-violet-500/20 transition-all duration-200 hover:scale-105 hover:shadow-violet-500/30 dark:from-violet-600 dark:to-indigo-600"
+              title="Start new conversation"
+            >
+              <Plus size={20} className="stroke-[2.5]" />
+            </button>
+          </div>
+
+          {/* Search */}
+          <div className="relative">
+            <Search
+              size={16}
+              className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+            />
+
+            <input
+              type="text"
+              placeholder="Search conversations..."
+              value={searchQuery}
+              onChange={(e) =>
+                setSearchQuery(e.target.value)
+              }
+              className="h-11 w-full rounded-2xl border border-slate-200 bg-slate-50 pl-11 pr-4 text-sm text-slate-900 placeholder:text-slate-400 transition-all duration-200 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/10 dark:border-slate-800 dark:bg-slate-900/50 dark:text-white dark:placeholder:text-slate-500 dark:focus:border-violet-500"
+            />
+          </div>
+        </div>
+
+        {/* Chat List */}
+        <div className="flex-1 overflow-y-auto px-3 py-4 sm:px-4">
+          
+          {loading ? (
+            <div className="space-y-3">
+              {[1, 2, 3, 4].map((i) => (
+                <div
+                  key={i}
+                  className="flex animate-pulse items-center gap-3 rounded-2xl p-3"
+                >
+                  <div className="h-12 w-12 rounded-2xl bg-slate-200 dark:bg-slate-800" />
+
+                  <div className="flex-1 space-y-2">
+                    <div className="h-3 w-32 rounded bg-slate-200 dark:bg-slate-800" />
+                    <div className="h-2.5 w-48 rounded bg-slate-200 dark:bg-slate-800" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : filteredChats.length === 0 ? (
+            <div className="flex h-full flex-col items-center justify-center px-6 text-center">
+              
+              <div className="flex h-20 w-20 items-center justify-center rounded-3xl bg-slate-100 dark:bg-slate-900">
+                <MessageCircle
+                  size={34}
+                  className="text-slate-400"
+                />
+              </div>
+
+              <h3 className="mt-5 text-lg font-semibold text-slate-900 dark:text-white">
+                No conversations
+              </h3>
+
+              <p className="mt-2 max-w-xs text-sm leading-relaxed text-slate-500 dark:text-slate-400">
+                Start a new conversation and connect instantly.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              {filteredChats.map((chat) => {
+                const other = getOtherUser(chat);
+
+                const name = chat.isGroupChat
+                  ? chat.groupName ?? "Group"
+                  : other?.username ?? "Unknown";
+
+                const avatar = chat.isGroupChat
+                  ? chat.groupAvatar
+                  : other?.avatar;
+
+                const online =
+                  !chat.isGroupChat && other?.isOnline;
+
+                const isSelected =
+                  chat._id === selectedChatId;
+
+                return (
                   <button
-                    id={`chat-${chat._id}`}
+                    key={chat._id}
                     onClick={() => onSelectChat(chat)}
-                    className={`w-full flex items-center gap-3 p-3 rounded-xl text-left transition-all duration-150 ${
+                    className={`group flex w-full items-start gap-4 rounded-2xl p-4 text-left transition-all duration-200 ${
                       isSelected
-                        ? "bg-violet-600/20 border border-violet-500/30"
-                        : "hover:bg-slate-800 border border-transparent"
+                        ? "bg-violet-50/50 dark:bg-violet-500/10"
+                        : "hover:bg-slate-50 dark:hover:bg-slate-900/40"
                     }`}
                   >
-                    <Avatar name={name} avatar={avatar} online={online} />
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between">
-                        <span className={`text-sm font-semibold truncate ${isSelected ? "text-violet-300" : "text-slate-200"}`}>
+                    <Avatar
+                      name={name}
+                      avatar={avatar}
+                      online={online}
+                    />
+
+                    <div className="min-w-0 flex-1">
+                      
+                      <div className="flex items-baseline justify-between gap-3 mb-2">
+                        <h4 className="truncate text-sm font-semibold text-slate-900 dark:text-white leading-tight">
                           {name}
-                        </span>
-                        {lastTime && (
-                          <span className="text-xs text-slate-500 flex-shrink-0 ml-2">
-                            {formatTime(lastTime)}
+                        </h4>
+
+                        {chat.latestMessage?.createdAt && (
+                          <span className="shrink-0 text-xs font-medium text-slate-400 dark:text-slate-500">
+                            {formatTime(
+                              chat.latestMessage.createdAt
+                            )}
                           </span>
                         )}
                       </div>
-                      <p className="text-xs text-slate-400 truncate mt-0.5">
-                        {lastMsg ?? "Say hello! 👋"}
+
+                      <p className="line-clamp-1 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                        {chat.latestMessage?.text ??
+                          "Start chatting"
+                        }
                       </p>
                     </div>
                   </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </aside>
 
-      {/* New Chat Modal */}
+      {/* Modal */}
       {showNewChat && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => { setShowNewChat(false); setUserSearch(""); setSearchResults([]); }} />
-          <div className="relative w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
+          
+          <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-950">
+            
             {/* Modal Header */}
-            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800">
-              <h3 className="text-lg font-bold text-white">New Conversation</h3>
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+              <h3 className="text-lg font-semibold text-slate-900 dark:text-white">
+                New Conversation
+              </h3>
+
               <button
-                onClick={() => { setShowNewChat(false); setUserSearch(""); setSearchResults([]); }}
-                className="w-8 h-8 rounded-full hover:bg-slate-800 flex items-center justify-center text-slate-400 hover:text-white transition"
+                onClick={() => {
+                  setShowNewChat(false);
+                  setUserSearch("");
+                  setSearchResults([]);
+                }}
+                className="flex h-10 w-10 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 dark:hover:bg-slate-900"
               >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
-                </svg>
+                <X size={18} />
               </button>
             </div>
 
-            {/* Search Input */}
-            <div className="px-5 py-3 border-b border-slate-800">
+            {/* Search */}
+            <div className="p-5">
               <div className="relative">
-                <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
-                </svg>
+                <Search
+                  size={16}
+                  className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                />
+
                 <input
                   autoFocus
-                  id="user-search-input"
                   type="text"
-                  placeholder="Search by username..."
+                  placeholder="Search users..."
                   value={userSearch}
-                  onChange={(e) => setUserSearch(e.target.value)}
-                  className="w-full pl-9 pr-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 placeholder-slate-500 text-sm focus:outline-none focus:border-violet-500 focus:ring-1 focus:ring-violet-500/50 transition"
+                  onChange={(e) =>
+                    setUserSearch(e.target.value)
+                  }
+                  className="h-11 w-full rounded-2xl border border-slate-200 bg-slate-50 pl-11 pr-4 text-sm text-slate-900 placeholder:text-slate-400 transition-all duration-200 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/10 dark:border-slate-800 dark:bg-slate-900/50 dark:text-white dark:placeholder:text-slate-500 dark:focus:border-violet-500"
                 />
               </div>
             </div>
 
             {/* Results */}
-            <div className="max-h-72 overflow-y-auto">
+            <div className="max-h-80 overflow-y-auto px-3 pb-3">
+              
               {searching ? (
                 <div className="flex items-center justify-center py-10">
-                  <div className="w-6 h-6 border-2 border-slate-700 border-t-violet-500 rounded-full animate-spin" />
-                </div>
-              ) : userSearch && searchResults.length === 0 ? (
-                <div className="flex flex-col items-center py-10 text-slate-500">
-                  <p className="text-sm">No users found for <strong className="text-slate-400">"{userSearch}"</strong></p>
+                  <div className="h-6 w-6 animate-spin rounded-full border-2 border-slate-300 border-t-slate-900 dark:border-slate-700 dark:border-t-white" />
                 </div>
               ) : searchResults.length > 0 ? (
-                <ul className="p-2 space-y-0.5">
+                <div className="space-y-1">
                   {searchResults.map((u) => (
-                    <li key={u._id}>
-                      <button
-                        id={`start-chat-${u._id}`}
-                        onClick={() => handleStartChat(u)}
-                        disabled={starting === u._id}
-                        className="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-slate-800 transition text-left disabled:opacity-60"
-                      >
-                        <Avatar name={u.username} avatar={u.avatar} online={u.isOnline} />
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-semibold text-slate-200">{u.username}</p>
-                          <p className="text-xs text-slate-400 truncate">{u.email}</p>
-                        </div>
-                        {starting === u._id ? (
-                          <div className="w-4 h-4 border-2 border-slate-600 border-t-violet-400 rounded-full animate-spin" />
-                        ) : (
-                          <span className="text-xs text-violet-400 font-medium">Message</span>
-                        )}
-                      </button>
-                    </li>
+                    <button
+                      key={u._id}
+                      onClick={() => handleStartChat(u)}
+                      disabled={starting === u._id}
+                      className="flex w-full items-center gap-3 rounded-2xl p-3 text-left transition hover:bg-slate-100 disabled:opacity-60 dark:hover:bg-slate-900"
+                    >
+                      <Avatar
+                        name={u.username}
+                        avatar={u.avatar}
+                        online={u.isOnline}
+                      />
+
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold text-slate-900 dark:text-white">
+                          {u.username}
+                        </p>
+
+                        <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                          {u.email}
+                        </p>
+                      </div>
+
+                      {starting === u._id ? (
+                        <div className="h-4 w-4 animate-spin rounded-full border-2 border-slate-300 border-t-slate-900 dark:border-slate-700 dark:border-t-white" />
+                      ) : (
+                        <span className="text-xs font-medium text-violet-500">
+                          Message
+                        </span>
+                      )}
+                    </button>
                   ))}
-                </ul>
+                </div>
               ) : (
-                <div className="flex flex-col items-center py-10 text-slate-500 px-6 text-center">
-                  <svg className="w-10 h-10 mb-3 text-slate-700" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z" />
-                  </svg>
-                  <p className="text-sm">Type a username to find people to chat with</p>
+                <div className="flex flex-col items-center justify-center px-6 py-12 text-center">
+                  
+                  <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-100 dark:bg-slate-900">
+                    <Search
+                      size={26}
+                      className="text-slate-400"
+                    />
+                  </div>
+
+                  <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
+                    Search users to start chatting
+                  </p>
                 </div>
               )}
             </div>
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 };
